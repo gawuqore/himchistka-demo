@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прототип: калькулятор химчистки с маскотами</title>
+<style>
+  :root { --bg: #f6f1ea; --card: #fff; --ink: #1d1b19; --muted: #6f6a63; --accent: #c2451b; --line: #ebe3d8; --radius: 16px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 28px 24px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: clamp(24px, 3.4vw, 38px); line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 24px 48px; display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; height: min(74vh, 620px); min-height: 380px; position: sticky; top: 16px; align-self: start; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line);
+    background: linear-gradient(180deg, #bfe3f0 0%, #f6e7d8 62%, #f1d9c4 100%); }
+  @media (max-width: 880px) { .stage { position: relative; top: 0; height: 60vh; } }
+  #view { position: absolute; inset: 0; }
+  .badge { position: absolute; left: 14px; top: 12px; background: var(--card); padding: 8px 14px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.07); }
+  .badge b { display: block; }
+  .badge small { color: var(--muted); }
+  .fx { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .fx span { background: rgba(255,255,255,.9); border-radius: 999px; padding: 4px 12px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.06); animation: pop .3s ease; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+  .hint { position: absolute; left: 14px; bottom: 12px; max-width: calc(100% - 240px); font-size: 13px; background: rgba(255,255,255,.85); padding: 4px 10px; border-radius: 12px; pointer-events: none; }
+  .cleanBtn { position: absolute; right: 14px; bottom: 12px; font: inherit; font-weight: 700; font-size: 16px; border: 0; border-radius: 999px; padding: 12px 20px; cursor: pointer;
+    background: linear-gradient(135deg, #0f7a6b, #2f63b8); color: #fff; box-shadow: 0 6px 18px rgba(47,99,184,.35); animation: pop .3s ease; }
+  .cleanBtn:hover { transform: translateY(-1px); }
+  .cleanBtn:disabled { opacity: .6; cursor: default; }
+  .panel { background: var(--card); border-radius: var(--radius); border: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+  .label { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid #b3a796; background: #fff; border-radius: 999px; padding: 8px 14px; cursor: pointer; font: inherit; font-size: 15px; color: var(--ink); }
+  .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .swatches { display: flex; gap: 10px; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #6f6a63; cursor: pointer; }
+  .sw[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
+  .extras label { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; cursor: pointer; }
+  .extras span.p { color: var(--muted); white-space: nowrap; }
+  .total { display: flex; align-items: baseline; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 14px; }
+  .total b { font-size: 30px; letter-spacing: -0.02em; }
+  button.primary, button.ghost { font: inherit; font-weight: 600; border-radius: 12px; padding: 13px 18px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border: 0; }
+  button.ghost { background: #fff; border: 1px solid var(--line); color: var(--ink); }
+  .cart ul { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+  .cart li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .cart li button { border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .empty { color: var(--muted); font-size: 14px; }
+  /* ---- доступность ---- */
+  :focus-visible { outline: 3px solid #1f5fbf; outline-offset: 2px; }
+  #view canvas:focus-visible { outline-offset: -4px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .skip { position: absolute; left: 12px; top: -60px; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 10px; z-index: 50; }
+  .skip:focus { top: 12px; }
+  .note { font-size: 13px; color: var(--muted); margin: -8px 0 0; }
+  .breakdown { font-size: 13px; color: var(--muted); margin: -12px 0 0; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  /* ---- форма заявки ---- */
+  dialog { border: 0; border-radius: 18px; padding: 22px; width: min(460px, 94vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20,18,16,.45); }
+  .field { display: block; margin-bottom: 12px; font-size: 15px; font-weight: 600; }
+  .field input, .field select { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 10px 12px; border: 1px solid #8f8578; border-radius: 10px; }
+  .field small { font-weight: 400; color: var(--muted); }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin: 10px 0; }
+  .check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; }
+  .err { color: #b3261e; font-size: 14px; min-height: 1em; margin: 4px 0 8px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  pre.tg { background: #f4f1ec; border-radius: 12px; padding: 12px; white-space: pre-wrap; font-size: 14px; }
+  /* ---- cookie ---- */
+  .cookie { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 560px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 40px rgba(0,0,0,.2); z-index: 40; font-size: 15px; }
+  .cookie p { margin: 0 0 12px; }
+  .cookie .row button { font: inherit; font-weight: 600; border-radius: 12px; padding: 11px 12px; cursor: pointer; background: #fff; color: var(--ink); border: 2px solid var(--ink); }
+  /* ---- подвал ---- */
+  footer { max-width: 1200px; margin: 0 auto; padding: 8px 24px 40px; font-size: 14px; color: var(--muted); }
+  footer a, footer button.link { color: #1f5fbf; margin-right: 14px; }
+  footer button.link { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+  .demoBar { background: #1d1b19; color: #fff; text-align: center; font-size: 14px; padding: 8px 12px; }
+  .demoBar b { color: #ffd166; }
+  .contacts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .contacts a { text-decoration: none; font-weight: 600; font-size: 15px; border-radius: 999px; padding: 8px 14px; border: 1px solid #b3a796; color: var(--ink); background: #fff; }
+  .brand { font-size: 15px; font-weight: 700; color: var(--muted); margin: 0 0 4px; letter-spacing: .02em; }
+  .ph { background: #fff1b8; color: #5c4400; border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#panel">Перейти к выбору мебели</a>
+<div class="demoBar" id="demoBar" hidden></div>
+<header>
+  <p class="brand" id="brand"></p>
+  <h1 id="headline">Химчистка мягкой мебели на дому</h1>
+  <p id="subline"></p>
+  <div class="contacts" id="contacts"></div>
+</header>
+<main>
+  <section class="stage" aria-label="3D-модель мебели">
+    <div id="view"></div>
+    <p class="sr" id="sceneDesc" aria-live="polite"></p>
+    <div class="badge"><b id="bTitle">Диван 3-местный</b><small id="bFabric"></small></div>
+    <div class="fx" id="fx" aria-hidden="true"></div>
+    <div class="hint" id="hint">Тяните — повернуть · колесо / щипок — ближе · клавиши: стрелки, +/−</div>
+    <button id="clean" class="cleanBtn" hidden>✨ Почистить</button>
+  </section>
+  <section class="panel" id="panel" aria-label="Расчёт стоимости">
+    <div><div class="label">Что чистим</div><div class="chips" id="types"></div></div>
+    <div><div class="label">Ткань</div><div class="chips" id="fabrics"></div></div>
+    <div><div class="label">Цвет</div><div class="swatches" id="colors"></div></div>
+    <div class="extras"><div class="label">Дополнительно</div><div id="extras"></div></div>
+    <div class="total"><span>За этот предмет</span><b id="itemPrice" aria-live="polite">0 ₽</b></div>
+    <p class="breakdown" id="breakdown"></p>
+    <button class="ghost" id="add">+ Добавить в заказ</button>
+    <div class="cart"><div class="label">Заказ</div><ul id="cart"></ul><div class="empty" id="empty">Пока пусто.</div></div>
+    <div class="total"><span>Итого</span><b id="total" aria-live="polite">0 ₽</b></div>
+    <p class="note">Предварительная стоимость. <span id="terms"></span> Других платежей нет. Окончательную цену мастер называет до начала работы, и вы можете отказаться без оплаты. Анимация чистки — только иллюстрация: очень старые пятна иногда выводятся не полностью, мастер предупредит об этом заранее.</p>
+    <button class="primary" id="order">Оставить заявку</button>
+  </section>
+</main>
+
+<footer>
+  <p id="requisites"></p>
+  <p><a href="legal/privacy.html">Политика обработки персональных данных</a><a href="legal/offer.html">Оферта</a><a href="legal/refund.html">Отказ и возврат денег</a><a href="legal/cookies.html">Cookie</a><button type="button" class="link" id="cookieSettings">Настройки cookie</button></p>
+  <p>Удалить свои данные: напишите «Удалите мои данные» <span id="deleteVia"></span>. Ответим в течение 10 рабочих дней.</p>
+</footer>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form id="form" novalidate>
+    <h2 id="dlgTitle" style="margin-top:0">Заявка</h2>
+    <p class="note" style="margin:0 0 12px">Нужны только имя и телефон, остальное по желанию. Заявка ни к чему не обязывает.</p>
+    <label class="field">Имя *<input name="name" autocomplete="given-name" required maxlength="60"></label>
+    <label class="field">Телефон *<input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+7 900 000-00-00" required></label>
+    <div class="row">
+      <label class="field">Как связаться<select name="via"><option>Звонок</option><option>WhatsApp</option><option>Telegram</option></select></label>
+      <label class="field">Когда удобно <small>(необяз.)</small><input name="when" maxlength="60"></label>
+    </div>
+    <label class="field">Район или адрес <small>(необяз.)</small><input name="addr" autocomplete="street-address" maxlength="120"></label>
+    <label class="check"><input type="checkbox" name="pd" required> <span>Мне есть 18 лет, и я даю <a href="legal/consent.html" target="_blank">согласие на обработку персональных данных</a> по <a href="legal/privacy.html" target="_blank">политике</a> *</span></label>
+    <label class="check"><input type="checkbox" name="ads"> <span>Присылать скидки и новости, не чаще 2 раз в месяц (<a href="legal/consent-ads.html" target="_blank">согласие на рассылку</a>). Необязательно, отписаться можно в любой момент.</span></label>
+    <p class="err" id="formErr" role="alert"></p>
+    <div class="row">
+      <button type="button" class="ghost" id="cancel">Отмена</button>
+      <button class="primary" type="submit">Отправить заявку</button>
+    </div>
+  </form>
+  <div id="sent" hidden>
+    <h2 style="margin-top:0" tabindex="-1" id="sentTitle">Заявка отправлена ✓</h2>
+    <p>Мастер получит её и свяжется с вами <span id="hours"></span>. В прототипе заявка никуда не уходит, вот как её увидит исполнитель:</p>
+    <pre class="tg" id="tg"></pre>
+    <button type="button" class="ghost" id="close">Закрыть</button>
+  </div>
+</dialog>
+
+<div class="cookie" id="cookie" role="region" aria-label="Cookie" hidden>
+  <p id="cookieText">Мы хотим использовать cookie Яндекс Метрики, чтобы понять, удобен ли сайт. Без вашего согласия они не включаются. <a href="legal/cookies.html">Подробнее</a></p>
+  <div class="row">
+    <button type="button" id="ckNo">Только необходимые</button>
+    <button type="button" id="ckYes">Разрешить</button>
+  </div>
+</div>
+
+<!-- данные исполнителя: executors/_default.js + executors/<c>.js из ?c=<c> -->
+<script src="./executors/_default.js"></script>
+<script>(function () { var c = (new URLSearchParams(location.search).get('c') || '').toLowerCase().replace(/[^a-z0-9-]/g, ''); if (c) document.write('<script src="./executors/' + c + '.js"><\/script>'); })();</script>
+<!-- three.js лежит у нас (vendor/three), обычным скриптом: так страница работает и двойным кликом, и с сервера -->
+<script src="./vendor/three/three.bundle.js"></script>
+<script type="module">
+const THREE = window.THREE;
+const { OrbitControls, RoundedBoxGeometry, RoomEnvironment } = THREE;
+
+// ================= Данные =================
+const E = window.EXECUTOR;
+const TYPES = [
+  { id: 'sofa2', name: 'Диван 2-местный' },
+  { id: 'sofa3', name: 'Диван 3-местный' },
+  { id: 'corner', name: 'Угловой диван' },
+  { id: 'chair', name: 'Кресло' },
+  { id: 'mattress', name: 'Матрас (2-сп.)' },
+  { id: 'stool', name: 'Стул' },
+].map(t => ({ ...t, price: E.prices[t.id] })).filter(t => t.price != null);
+const FABRICS = [
+  { id: 'velour', name: 'Велюр', desc: 'мягкий ворс с бархатным отливом' },
+  { id: 'rogozhka', name: 'Рогожка', desc: 'крупное плетение, матовая' },
+  { id: 'leather', name: 'Кожа / экокожа', desc: 'гладкая, с бликом' },
+].map(f => ({ ...f, k: E.fabrics[f.id] })).filter(f => f.k != null);
+const COLORS = ['#f2642e', '#1fa38a', '#3f7fd9', '#f2b33d', '#8e6bd8', '#e8577f', '#8a8f98'];
+const COLOR_NAMES = { '#f2642e': 'оранжевый', '#1fa38a': 'бирюзовый', '#3f7fd9': 'синий', '#f2b33d': 'жёлтый', '#8e6bd8': 'фиолетовый', '#e8577f': 'розовый', '#8a8f98': 'серый' };
+const EXTRAS = [
+  { id: 'smell', name: 'Запах животных / мочи', fx: '🤢 Пахнет' },
+  { id: 'stains', name: 'Сложные пятна', fx: '☕ Пятна' },
+  { id: 'anti', name: 'Антиаллерген, обработка от клещей', fx: '🕷️ Клещи' },
+  { id: 'protect', name: 'Защитная пропитка', fx: '🛡️ Пропитка' },
+].filter(e => E.extras[e.id]).map(e => ({ ...e, type: E.extras[e.id].type, v: E.extras[e.id].v }));
+const state = { type: (TYPES.find(t => t.id === 'sofa3') || TYPES[0]).id, fabric: FABRICS[0].id, color: COLORS[0], extras: new Set(), cart: [] };
+const rub = n => Math.round(n).toLocaleString('ru-RU') + ' ₽';
+const $ = id => document.getElementById(id);
+
+// ================= Тексты исполнителя =================
+(function applyExecutor() {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const ph = s => `<span class="ph">${esc(s)}</span>`;
+  const L = E.legal || {};
+  if (E.accent) document.documentElement.style.setProperty('--accent', E.accent);
+  document.title = (E.name ? E.name + ' — химчистка мебели' : 'Химчистка мебели') + (E.cityIn ? ' в ' + E.cityIn : '');
+  $('brand').textContent = E.name || ''; $('brand').hidden = !E.name;
+  $('headline').textContent = E.headline + (E.cityIn ? ' в ' + E.cityIn : '');
+  $('subline').textContent = E.subline;
+  const c = [];
+  if (E.phone) c.push(`<a href="tel:${esc(E.phone.replace(/[^+\d]/g, ''))}">📞 ${esc(E.phone)}</a>`);
+  if (E.whatsapp) c.push(`<a href="https://wa.me/${esc(E.whatsapp.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>`);
+  if (E.telegram) c.push(`<a href="https://t.me/${esc(E.telegram.replace(/^@/, ''))}" target="_blank" rel="noopener">Telegram</a>`);
+  $('contacts').innerHTML = c.join('');
+  $('terms').textContent = `Выезд по г. ${E.city || 'городу'}: ${E.travel}` + (E.minOrder ? `, минимальный заказ ${rub(E.minOrder)}.` : '.');
+  $('hours').textContent = E.hours ? `в рабочее время (${E.hours})` : 'в ближайшее время';
+  const req = [L.owner || E.name ? esc(L.owner || E.name) : ph('ФИО / ИП ФИО'), L.status ? esc(L.status) : ph('самозанятый (НПД) / ИП'),
+    'ИНН ' + (L.inn ? esc(L.inn) : ph('000000000000')), L.ogrn ? 'ОГРНИП ' + esc(L.ogrn) : '',
+    E.phone ? esc(E.phone) : ph('телефон'), L.email ? esc(L.email) : '', esc(E.city || '')].filter(Boolean);
+  $('requisites').innerHTML = req.join(' · ');
+  $('deleteVia').innerHTML = [L.email ? 'на ' + esc(L.email) : '', E.whatsapp ? 'в WhatsApp' : '', E.phone ? 'или позвоните ' + esc(E.phone) : ''].filter(Boolean).join(', ') || 'нам любым удобным способом';
+  if (E.demo) { $('demoBar').hidden = false; $('demoBar').innerHTML = `Пример сайта для <b>${esc(E.name || 'вас')}</b> · цены, тексты и цвета поправим под вас`; }
+})();
+
+function itemPrice() {
+  const t = TYPES.find(x => x.id === state.type), f = FABRICS.find(x => x.id === state.fabric);
+  let p = t.price * f.k, add = 0;
+  for (const e of EXTRAS) if (state.extras.has(e.id)) add += e.type === 'pct' ? p * e.v : e.v;
+  return Math.round((p + add) / 50) * 50;
+}
+
+// ================= Сцена =================
+const host = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+camera.position.set(2.2, 2.0, 5.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.minDistance = 1.5; controls.maxDistance = 12; controls.maxPolarAngle = Math.PI * 0.49;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// управление с клавиатуры: стрелки — поворот, +/− — приближение
+renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('role', 'img');
+renderer.domElement.addEventListener('keydown', e => {
+  const k = { ArrowLeft: [-0.2, 0, 1], ArrowRight: [0.2, 0, 1], ArrowUp: [0, -0.12, 1], ArrowDown: [0, 0.12, 1], '+': [0, 0, 0.88], '=': [0, 0, 0.88], '-': [0, 0, 1.14] }[e.key];
+  if (!k) return; e.preventDefault();
+  const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  sph.theta += k[0]; sph.phi = THREE.MathUtils.clamp(sph.phi + k[1], 0.2, controls.maxPolarAngle);
+  sph.radius = THREE.MathUtils.clamp(sph.radius * k[2], controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+});
+
+const key = new THREE.DirectionalLight(0xfff4e8, 2.2);
+key.position.set(3, 6, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6;
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
+const rim = new THREE.DirectionalLight(0xbfe3ff, 1.4); rim.position.set(-4, 3, -4);
+scene.add(key, rim, new THREE.HemisphereLight(0xffffff, 0xf1d9c4, 0.55));
+const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 64), new THREE.ShadowMaterial({ opacity: 0.25 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const rug = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.45, 0.03, 96), new THREE.MeshStandardMaterial({ color: 0xd9c3a5, roughness: 1 }));
+rug.position.y = -0.016; rug.receiveShadow = true; scene.add(rug);
+
+// ================= Ткани: процедурные текстуры =================
+function canvasTex(size, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); return t;
+}
+const noiseTex = canvasTex(256, (g, s) => { const d = g.createImageData(s, s); for (let i = 0; i < d.data.length; i += 4) { const v = 190 + Math.random() * 65; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); }, 5);
+// рогожка: видимое крупное плетение «шахматкой»
+function weave(g, s) {
+  g.fillStyle = '#909090'; g.fillRect(0, 0, s, s);
+  const n = 8, c = s / n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const horiz = (x + y) % 2 === 0;
+    const gr = horiz ? g.createLinearGradient(0, y * c, 0, y * c + c) : g.createLinearGradient(x * c, 0, x * c + c, 0);
+    gr.addColorStop(0, '#9a9a9a'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, '#9a9a9a');
+    g.fillStyle = gr; g.fillRect(x * c + 3, y * c + 3, c - 6, c - 6);
+  }
+}
+const weaveMap = canvasTex(256, weave, 2.5); weaveMap.colorSpace = THREE.SRGBColorSpace;
+const weaveBump = canvasTex(256, weave, 2.5);
+// кожа: мелкая зернистость
+const grainTex = canvasTex(256, (g, s) => { g.fillStyle = '#808080'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() > .5 ? 255 : 0},0,0,0.08)`; g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 1 + Math.random() * 2.5, 0, 7); g.fill(); } }, 4);
+
+function makeUph(color, dark) {
+  const c = new THREE.Color(color); if (dark) c.multiplyScalar(0.85);
+  switch (state.fabric) {
+    case 'velour': return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.95, sheen: 1, sheenRoughness: 0.3, sheenColor: c.clone().lerp(new THREE.Color('#fff'), 0.45), bumpMap: noiseTex, bumpScale: 0.35 });
+    case 'rogozhka': return new THREE.MeshStandardMaterial({ color: c, roughness: 1, map: weaveMap, bumpMap: weaveBump, bumpScale: 1.6 });
+    case 'leather': return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12, bumpMap: grainTex, bumpScale: 0.25 });
+  }
+}
+let UPH = makeUph(state.color), UPH_D = makeUph(state.color, true);
+function applyFabric() {
+  const old = [UPH, UPH_D];
+  UPH = makeUph(state.color); UPH_D = makeUph(state.color, true);
+  current?.group.traverse(m => { if (m.userData.uph === 1) m.material = UPH; if (m.userData.uph === 2) m.material = UPH_D; });
+  old.forEach(m => m.dispose());
+  const f = FABRICS.find(x => x.id === state.fabric);
+  $('bFabric').textContent = f.name + ': ' + f.desc;
+}
+
+// ================= Персонажи =================
+const white = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, clearcoat: 1 });
+const black = new THREE.MeshPhysicalMaterial({ color: 0x1b1412, roughness: 0.1, clearcoat: 1 });
+const mouthMat = new THREE.MeshStandardMaterial({ color: 0x5a1f22, roughness: 0.5 });
+const tongueMat = new THREE.MeshStandardMaterial({ color: 0xff7f8e, roughness: 0.6 });
+const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff8fa3, roughness: 0.9, transparent: true, opacity: 0.75 });
+const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2522, roughness: 0.6 });
+const footMat = new THREE.MeshStandardMaterial({ color: 0x4a3328, roughness: 0.5 });
+const woodMat = new THREE.MeshStandardMaterial({ color: 0xa47a52, roughness: 0.6 });
+
+const add = (g, m, x, y, z) => { m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+function ubox(w, h, d, r, kind) { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 6, r), kind === 2 ? UPH_D : UPH); m.userData.uph = kind; return m; }
+
+function face(g, ch, { cx = 0, y, z, spread, s = 1 }) {
+  for (const side of [-1, 1]) {
+    const ex = cx + side * spread;
+    const eyeG = new THREE.Group(); eyeG.position.set(ex, y, z); g.add(eyeG);
+    add(eyeG, new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 32, 24), white), 0, 0, 0.02 * s).scale.set(1, 1.18, 0.45);
+    const pupil = add(eyeG, new THREE.Mesh(new THREE.SphereGeometry(0.078 * s, 32, 24), black), 0, -0.012 * s, 0.075 * s);
+    pupil.scale.set(1, 1.1, 0.6);
+    const hl = add(eyeG, new THREE.Mesh(new THREE.SphereGeometry(0.024 * s, 16, 12), white), 0.028 * s, 0.03 * s, 0.11 * s);
+    ch.eyes.push({ eyeG, pupil, hl, s, off: new THREE.Vector2() });
+    const brow = add(g, new THREE.Mesh(new THREE.CapsuleGeometry(0.022 * s, 0.11 * s, 6, 12), browMat), ex + side * 0.02 * s, y + 0.24 * s, z + 0.02 * s);
+    brow.rotation.z = Math.PI / 2 - side * 0.22; brow.userData.base = brow.rotation.z; brow.userData.side = side;
+    ch.brows.push(brow);
+    const cheek = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 24, 16), cheekMat), cx + side * (spread + 0.2 * s), y - 0.2 * s, z + 0.01 * s);
+    cheek.scale.set(1.2, 0.8, 0.3); cheek.castShadow = false;
+  }
+  const r = 0.17 * s;
+  const sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.absarc(0, 0, r, Math.PI, 2 * Math.PI, false); sh.lineTo(-r, 0);
+  const mouth = new THREE.Group(); mouth.position.set(cx, y - 0.2 * s, z); g.add(mouth);
+  add(mouth, new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.02 * s, bevelEnabled: true, bevelSize: 0.015 * s, bevelThickness: 0.015 * s, bevelSegments: 6, curveSegments: 32 }), mouthMat), 0, 0, 0);
+  const ts = new THREE.Shape(); ts.absellipse(0, 0, r * 0.55, r * 0.38, 0, Math.PI * 2, false);
+  const tongue = add(mouth, new THREE.Mesh(new THREE.ExtrudeGeometry(ts, { depth: 0.01 * s, bevelEnabled: true, bevelSize: 0.008 * s, bevelThickness: 0.008 * s, bevelSegments: 4 }), tongueMat), 0, -r * 0.68, 0.03 * s);
+  tongue.scale.y = 0.9;
+  ch.mouth = mouth; ch.mouthY = y - 0.2 * s; ch.s = s;
+}
+
+// Диван / кресло / стул. armsL/armsR — подлокотники слева/справа
+function sofaBody(g, { W, armsL = true, armsR = true, D = 1.05 }) {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    add(g, new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), footMat), sx * (W / 2 - 0.22), 0.07, sz * (D / 2 - 0.2)).scale.set(1, 0.7, 1.1);
+  add(g, ubox(W, 0.32, D, 0.14, 2), 0, 0.3, 0);
+  add(g, ubox(W - 0.08, 0.95, 0.34, 0.16, 1), 0, 0.88, -D / 2 + 0.17).rotation.x = -0.06;
+  if (armsL) add(g, ubox(0.3, 0.6, D, 0.15, 1), -(W / 2 - 0.15), 0.6, 0);
+  if (armsR) add(g, ubox(0.3, 0.6, D, 0.15, 1), W / 2 - 0.15, 0.6, 0);
+  const x0 = -W / 2 + (armsL ? 0.31 : 0.05), x1 = W / 2 - (armsR ? 0.31 : 0.05);
+  add(g, ubox(x1 - x0, 0.2, D - 0.34, 0.1, 1), (x0 + x1) / 2, 0.55, 0.12);
+  return { seat: { y: 0.66, x0: x0 + 0.08, x1: x1 - 0.08, z0: -0.15, z1: 0.38 }, front: { z: D / 2 + 0.003, y0: 0.2, y1: 0.4, x0: -W / 2 + 0.25, x1: W / 2 - 0.25 } };
+}
+function newChar() { return { group: new THREE.Group(), eyes: [], brows: [], squint: 1, frown: 0 }; }
+
+const BUILD = {
+  sofa2: () => { const ch = newChar(); ch.meta = sofaBody(ch.group, { W: 1.9 }); face(ch.group, ch, { y: 1.1, z: -0.19, spread: 0.27, s: 1.05 }); return ch; },
+  sofa3: () => { const ch = newChar(); ch.meta = sofaBody(ch.group, { W: 2.5 }); face(ch.group, ch, { y: 1.1, z: -0.19, spread: 0.3, s: 1.15 }); return ch; },
+  chair: () => { const ch = newChar(); ch.meta = sofaBody(ch.group, { W: 1.25 }); face(ch.group, ch, { y: 1.1, z: -0.19, spread: 0.22, s: 0.85 }); return ch; },
+  stool: () => {
+    const ch = newChar(); const g = ch.group;
+    ch.meta = sofaBody(g, { W: 0.95, armsL: false, armsR: false, D: 0.85 });
+    face(g, ch, { y: 1.1, z: -0.255, spread: 0.18, s: 0.72 });
+    return ch;
+  },
+  corner: () => {
+    const ch = newChar(); const g = ch.group; const W = 2.3, D = 1.05, ow = 0.95, ol = 1.9;
+    ch.meta = sofaBody(g, { W, armsR: false });
+    const ox = W / 2 + ow / 2 - 0.02, oz = (ol - D) / 2;
+    for (const sx of [-1, 1]) add(g, new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), footMat), ox + sx * (ow / 2 - 0.22), 0.07, oz + ol / 2 - 0.2).scale.set(1, 0.7, 1.1);
+    add(g, ubox(ow, 0.32, ol, 0.14, 2), ox, 0.3, oz);
+    add(g, ubox(ow, 0.95, 0.34, 0.16, 1), ox, 0.88, -D / 2 + 0.17).rotation.x = -0.06;
+    add(g, ubox(0.3, 0.6, ol, 0.15, 1), ox + ow / 2 - 0.15, 0.6, oz);
+    add(g, ubox(ow - 0.33, 0.2, ol - 0.34, 0.1, 1), ox - 0.15, 0.55, oz + 0.12);
+    face(g, ch, { cx: 0.2, y: 1.1, z: -0.19, spread: 0.3, s: 1.15 });
+    g.position.x = -0.45;
+    return ch;
+  },
+  mattress: () => {
+    const ch = newChar(); const g = ch.group;
+    add(g, new THREE.Mesh(new RoundedBoxGeometry(1.78, 0.17, 2.14, 4, 0.03), woodMat), 0, 0.085, 0);
+    add(g, ubox(1.6, 0.5, 2.0, 0.12, 1), 0, 0.42, 0);
+    const dot = new THREE.SphereGeometry(0.02, 8, 8);
+    for (let x = -0.6; x <= 0.61; x += 0.3) for (let z = -0.8; z <= 0.81; z += 0.32) { const d = new THREE.Mesh(dot, UPH_D); d.userData.uph = 2; d.position.set(x, 0.67, z); d.scale.y = 0.4; g.add(d); }
+    face(g, ch, { y: 0.46, z: 1.0, spread: 0.2, s: 0.72 });
+    ch.meta = { seat: { y: 0.675, x0: -0.65, x1: 0.65, z0: -0.85, z1: 0.75 }, front: null };
+    return ch;
+  },
+};
+
+// ================= Эффекты =================
+// 1) Запах: зелёные волнистые «вонючки» + мухи
+function buildSmell(meta) {
+  const g = new THREE.Group(); g.userData.lines = []; g.userData.flies = [];
+  const mat = () => new THREE.MeshBasicMaterial({ color: 0x5fae22, transparent: true, opacity: 0, depthWrite: false });
+  // волны идут по краям, чтобы не закрывать лицо
+  const xs = [0.0, 0.16, 0.84, 1.0, 0.08, 0.92], n = xs.length;
+  for (let i = 0; i < n; i++) {
+    const pts = []; for (let k = 0; k <= 10; k++) pts.push(new THREE.Vector3(Math.sin(k * 0.95 + i) * 0.08, k * 0.08, 0));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.034, 8), mat());
+    m.userData = { x: meta.seat.x0 + (meta.seat.x1 - meta.seat.x0) * xs[i], z: (meta.seat.z0 + meta.seat.z1) / 2 + (i % 2 ? 0.15 : -0.05), phase: i / n, base: meta.seat.y };
+    g.add(m); g.userData.lines.push(m);
+  }
+  const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 });
+  for (let i = 0; i < 2; i++) {
+    const f = new THREE.Group();
+    f.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4 })));
+    for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), wingMat); w.scale.set(1, 0.25, 0.6); w.position.set(s * 0.03, 0.03, 0); f.add(w); }
+    f.userData = { phase: i * Math.PI, r: 0.4 + i * 0.25, cx: (meta.seat.x0 + meta.seat.x1) / 2, cy: meta.seat.y + 0.7 + i * 0.2 };
+    g.add(f); g.userData.flies.push(f);
+  }
+  return g;
+}
+// 2) Пятна: кофе, разлитое из опрокинутой кружки
+function blobGeo(r, seed) {
+  const sh = new THREE.Shape(), N = 28;
+  for (let k = 0; k <= N; k++) {
+    const a = k / N * Math.PI * 2;
+    const rr = r * (1 + 0.22 * Math.sin(a * 3 + seed) + 0.12 * Math.sin(a * 7 + seed * 2.3));
+    k ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  return new THREE.ShapeGeometry(sh, 2);
+}
+const stainMat = (c, o) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, transparent: true, opacity: o, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false });
+function buildStains(meta) {
+  const g = new THREE.Group(), S = meta.seat;
+  const top = (x, z, r, seed, col = 0x5b3417, op = 0.82) => { const m = new THREE.Mesh(blobGeo(r, seed), stainMat(col, op)); m.rotation.x = -Math.PI / 2; m.position.set(x, S.y + 0.004, z); g.add(m); return m; };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // пятна — на правой половине сиденья (левая отдана клещам)
+  top(lerp(S.x0, S.x1, 0.58), lerp(S.z0, S.z1, 0.65), 0.11, 1);
+  top(lerp(S.x0, S.x1, 0.7), lerp(S.z0, S.z1, 0.2), 0.06, 4, 0x7a2e3a, 0.7);   // вино
+  // кружка на боку + лужица
+  const mx = lerp(S.x0, S.x1, 0.9), mz = lerp(S.z0, S.z1, 0.5);
+  top(mx - 0.16, mz + 0.06, 0.15, 9, 0x5b3417, 0.88);
+  const mug = new THREE.Group();
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.16, 28, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.2, clearcoat: 1, side: THREE.DoubleSide }));
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.065, 28), cup.material); bottom.rotation.x = Math.PI / 2; bottom.position.y = -0.08;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.012, 10, 24, Math.PI * 1.2), cup.material); handle.position.set(0.075, 0, 0); handle.rotation.z = -Math.PI * 0.6;
+  const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.07, 28), new THREE.MeshStandardMaterial({ color: 0x3b2010, roughness: 0.2 })); coffee.rotation.x = -Math.PI / 2; coffee.position.y = 0.05;
+  mug.add(cup, bottom, handle, coffee); mug.traverse(m => m.castShadow = true);
+  mug.rotation.z = Math.PI / 2 + 0.1; mug.rotation.y = 0.5; mug.position.set(mx, S.y + 0.07, mz);
+  g.add(mug);
+  // потёк на передней стенке
+  if (meta.front) {
+    const F = meta.front, m = new THREE.Mesh(blobGeo(0.08, 3), stainMat(0x5b3417, 0.75));
+    m.position.set(lerp(F.x0, F.x1, 0.75), (F.y0 + F.y1) / 2, F.z); m.scale.y = 1.4; g.add(m);
+  }
+  g.userData.mug = mug;
+  return g;
+}
+// 3) Клещи бегают по сиденью, периодически прилетает облачко-обработка
+function makeMite() {
+  const m = new THREE.Group(), bodyMat = new THREE.MeshStandardMaterial({ color: 0xd9a77a, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), bodyMat); body.scale.set(1, 0.65, 1.25); m.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), bodyMat); head.position.set(0, 0, 0.065); m.add(head);
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), white); e.position.set(s * 0.012, 0.016, 0.085); m.add(e);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 6), black); p.position.set(s * 0.012, 0.017, 0.093); m.add(p);
+  }
+  m.userData.legs = [];
+  const legGeo = new THREE.CylinderGeometry(0.005, 0.004, 0.06, 5);
+  for (let i = 0; i < 6; i++) {
+    const side = i < 3 ? -1 : 1, k = i % 3;
+    const l = new THREE.Mesh(legGeo, new THREE.MeshStandardMaterial({ color: 0x8a5a3a })); l.position.set(side * 0.05, -0.01, -0.03 + k * 0.03); l.rotation.z = side * 1.1; m.add(l); m.userData.legs.push(l);
+  }
+  m.scale.setScalar(1.5);
+  m.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; } });
+  return m;
+}
+function buildMites(meta) {
+  const g = new THREE.Group(), S = { ...meta.seat, x1: meta.seat.x0 + (meta.seat.x1 - meta.seat.x0) * 0.42 }; // левая часть сиденья
+  g.userData = { mites: [], S };
+  for (let i = 0; i < 5; i++) {
+    const m = makeMite(); resetMite(m, S); g.add(m); g.userData.mites.push(m);
+  }
+  return g;
+}
+function resetMite(m, S) {
+  m.position.set(S.x0 + Math.random() * (S.x1 - S.x0), S.y + 0.03, S.z0 + Math.random() * (S.z1 - S.z0));
+  m.rotation.set(0, Math.random() * 6.28, 0);
+  m.userData.state = 'walk'; m.userData.t = 0; m.userData.speed = 0.12 + Math.random() * 0.1;
+  m.traverse(o => o.material && (o.material.opacity = 1));
+}
+// 4) Пропитка: светящийся защитный купол, капли отскакивают
+const shieldMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uTime: { value: 0 }, uHit: { value: 0 } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; vY = (modelMatrix*vec4(position,1.)).y; gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `uniform float uTime; uniform float uHit; varying vec3 vN; varying vec3 vV; varying float vY;
+    void main(){
+      float f = pow(1. - abs(dot(normalize(vV), normalize(vN))), 2.2);
+      float band = exp(-pow((fract(vY*0.55 - uTime*0.35) - .5)*10., 2.));
+      float hex = step(.92, fract(vY*14.)) * .15;
+      float a = f*.55 + band*.12*f + hex*f + .015 + uHit*.15*f;
+      vec3 col = mix(vec3(.25,.65,1.), vec3(.85,.97,1.), f);
+      gl_FragColor = vec4(col, a);
+    }`,
+});
+function buildShield(box) {
+  const g = new THREE.Group(), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const sh = new THREE.Mesh(new RoundedBoxGeometry(size.x + 0.3, size.y + 0.25, size.z + 0.3, 8, 0.35), shieldMat);
+  sh.position.set(c.x, c.y + 0.1, c.z); g.add(sh);
+  const top = c.y + 0.1 + (size.y + 0.25) / 2;
+  const dropMat = new THREE.MeshPhysicalMaterial({ color: 0x5cb8ff, roughness: 0.05, transmission: 0.3, transparent: true, opacity: 0.9, clearcoat: 1 });
+  g.userData = { drops: [], top, box: box.clone().expandByScalar(0.15), c };
+  for (let i = 0; i < 14; i++) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), dropMat); d.scale.y = 1.4;
+    resetDrop(d, g.userData, true); g.add(d); g.userData.drops.push(d);
+  }
+  return g;
+}
+function resetDrop(d, U, initial) {
+  d.position.set(U.box.min.x + Math.random() * (U.box.max.x - U.box.min.x), U.top + 0.6 + Math.random() * (initial ? 2 : 1), U.box.min.z + Math.random() * (U.box.max.z - U.box.min.z));
+  d.userData.v = new THREE.Vector3(0, -1.5, 0); d.userData.bounced = false;
+}
+
+// ================= Чистка: пена + блёстки =================
+const foam = new THREE.Group(); foam.visible = false; scene.add(foam);
+{
+  const fm = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 1, transparent: true, opacity: 0.95 });
+  const geo = new THREE.SphereGeometry(1, 20, 14);
+  for (let i = 0; i < 70; i++) {
+    const r = 0.08 + Math.random() * 0.12, b = new THREE.Mesh(geo, fm);
+    b.userData = { r, y: Math.random() * 1.5 };
+    b.position.set((Math.random() - 0.5) * 0.35, b.userData.y, -0.8 + Math.random() * 2.2);
+    b.scale.setScalar(r); foam.add(b);
+  }
+}
+const sparkle = { group: new THREE.Group(), on: false, t0: 0 }; scene.add(sparkle.group);
+{
+  const sm = new THREE.MeshBasicMaterial({ color: 0xfff3a6 });
+  for (let i = 0; i < 16; i++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), sm); s.scale.y = 2; sparkle.group.add(s); }
+}
+const cleaning = { active: false, t: 0, box: new THREE.Box3() };
+function problemParts() {
+  const out = [];
+  if (effects.smell) out.push(...effects.smell.children[0].children);
+  if (effects.stains) out.push(...effects.stains.children[0].children);
+  if (effects.anti) out.push(...effects.anti.children[0].userData.mites);
+  return out;
+}
+const hasProblems = () => ['smell', 'stains', 'anti'].some(id => state.extras.has(id));
+function startCleaning() {
+  if (!current) return;
+  cleaning.box.setFromObject(current.group); cleaning.active = true; cleaning.t = 0;
+  foam.visible = true; foam.position.set(cleaning.box.min.x - 0.5, 0, 0);
+  const B = cleaning.box;
+  sparkle.group.children.forEach(s => s.position.set(THREE.MathUtils.lerp(B.min.x, B.max.x, Math.random()), 0.3 + Math.random() * (B.max.y - 0.2), B.max.z * (0.2 + Math.random() * 0.8)));
+  $('clean').disabled = true;
+}
+function makeDirty() {
+  state.clean = false; cleaning.active = false; foam.visible = false; sparkle.on = false; sparkle.group.visible = false;
+  problemParts().forEach(p => p.visible = true);
+  updateCleanBtn();
+}
+function updateCleanBtn() {
+  const b = $('clean');
+  b.hidden = !hasProblems(); b.disabled = false;
+  b.textContent = state.clean ? '↺ Вернуть как было' : '✨ Почистить';
+  renderBadges();
+}
+
+// ================= Сборка текущего предмета =================
+let current = null, effects = {};
+function showModel() {
+  if (current) { scene.remove(current.group); Object.values(effects).forEach(e => current.group.parent?.remove(e)); Object.values(effects).forEach(e => scene.remove(e)); }
+  current = BUILD[state.type]();
+  scene.add(current.group);
+  current.group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(current.group);
+  // эффекты строятся в координатах персонажа
+  const wrap = e => { const w = new THREE.Group(); w.position.copy(current.group.position); w.add(e); scene.add(w); return w; };
+  effects = {
+    smell: wrap(buildSmell(current.meta)),
+    stains: wrap(buildStains(current.meta)),
+    anti: wrap(buildMites(current.meta)),
+    protect: (() => { const s = buildShield(box); scene.add(s); return s; })(),
+  };
+  // камера под размер
+  const size = box.getSize(new THREE.Vector3());
+  const dist = Math.max(size.x, size.z, size.y * 1.6) * 1.75 + 1.6;
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  controls.target.set(box.getCenter(new THREE.Vector3()).x, Math.min(size.y * 0.5, 0.65), 0);
+  camera.position.copy(controls.target).addScaledVector(dir, dist);
+  $('bTitle').textContent = TYPES.find(x => x.id === state.type).name;
+  applyFabric(); updateFx();
+}
+function updateFx() {
+  makeDirty(); // любое изменение — снова показываем «до чистки»
+  for (const [id, e] of Object.entries(effects)) e.visible = state.extras.has(id);
+  renderBadges();
+}
+const DONE = { smell: '✅ Запах нейтрализован', stains: '✅ Пятна обработаны', anti: '✅ Обработано от клещей', protect: '🛡️ Под защитой' };
+function renderBadges() {
+  $('fx').innerHTML = EXTRAS.filter(e => state.extras.has(e.id)).map(e => `<span>${state.clean ? DONE[e.id] : e.fx}</span>`).join('');
+  describeScene();
+}
+// текстовое описание сцены для экранных дикторов (замена alt у canvas)
+function describeScene() {
+  const t = TYPES.find(x => x.id === state.type).name, f = FABRICS.find(x => x.id === state.fabric).name.toLowerCase();
+  const fx = EXTRAS.filter(e => state.extras.has(e.id)).map(e => (state.clean ? DONE[e.id] : e.fx).replace(/^\S+\s/, '').toLowerCase());
+  const txt = `${t}, ткань ${f}, цвет ${COLOR_NAMES[state.color] || ''}. Персонаж с глазами и улыбкой.` + (fx.length ? ' Показано: ' + fx.join(', ') + '.' : '');
+  $('sceneDesc').textContent = txt; renderer.domElement.setAttribute('aria-label', txt);
+}
+
+// ================= UI =================
+function chips(el, list, key, onPick) {
+  el.innerHTML = '';
+  for (const it of list) {
+    const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = it.name;
+    b.setAttribute('aria-pressed', state[key] === it.id);
+    b.onclick = () => { state[key] = it.id; chips(el, list, key, onPick); onPick(); describeScene(); el.querySelector('[aria-pressed="true"]')?.focus(); };
+    el.appendChild(b);
+  }
+}
+function renderColors() {
+  $('colors').innerHTML = '';
+  for (const c of COLORS) {
+    const b = document.createElement('button'); b.className = 'sw'; b.type = 'button'; b.style.background = c;
+    b.setAttribute('aria-label', 'Цвет: ' + COLOR_NAMES[c]); b.setAttribute('aria-pressed', state.color === c);
+    b.onclick = () => { state.color = c; renderColors(); applyFabric(); describeScene(); $('colors').querySelector('[aria-pressed="true"]')?.focus(); };
+    $('colors').appendChild(b);
+  }
+}
+function renderExtras() {
+  $('extras').innerHTML = '';
+  for (const e of EXTRAS) {
+    const l = document.createElement('label');
+    l.innerHTML = `<span><input type="checkbox" ${state.extras.has(e.id) ? 'checked' : ''}> ${e.name}</span><span class="p">${e.type === 'pct' ? '+' + e.v * 100 + '%' : '+' + rub(e.v)}</span>`;
+    l.querySelector('input').onchange = ev => { ev.target.checked ? state.extras.add(e.id) : state.extras.delete(e.id); updatePrice(); updateFx(); };
+    $('extras').appendChild(l);
+  }
+}
+function updatePrice() {
+  $('itemPrice').textContent = rub(itemPrice());
+  // прозрачный расчёт: из чего складывается цена
+  const t = TYPES.find(x => x.id === state.type), f = FABRICS.find(x => x.id === state.fabric), base = t.price * f.k;
+  const parts = [`${t.name}: ${rub(t.price)}` + (f.k !== 1 ? ` × ${f.k} (${f.name.toLowerCase()})` : '')];
+  for (const e of EXTRAS) if (state.extras.has(e.id)) parts.push(`${e.name.toLowerCase()}: ` + (e.type === 'pct' ? `+${e.v * 100}% = ${rub(base * e.v)}` : `+${rub(e.v)}`));
+  $('breakdown').textContent = parts.join(' · ') + ' (итог округляется до 50 ₽)';
+}
+function renderCart() {
+  $('cart').innerHTML = '';
+  state.cart.forEach((it, i) => {
+    const li = document.createElement('li'); li.innerHTML = `<span>${it.title}</span><span>${rub(it.price)} <button type="button" aria-label="Удалить из заказа: ${it.title}">✕</button></span>`;
+    li.querySelector('button').onclick = () => { state.cart.splice(i, 1); renderCart(); }; $('cart').appendChild(li);
+  });
+  $('empty').hidden = state.cart.length > 0;
+  $('total').textContent = rub(state.cart.reduce((s, x) => s + x.price, 0));
+}
+const title = () => `${TYPES.find(x => x.id === state.type).name} (${FABRICS.find(x => x.id === state.fabric).name.toLowerCase()})` +
+  (state.extras.size ? ' + ' + EXTRAS.filter(e => state.extras.has(e.id)).map(e => e.name.toLowerCase()).join(', ') : '');
+$('add').onclick = () => { state.cart.push({ title: title(), price: itemPrice() }); renderCart(); };
+$('clean').onclick = () => state.clean ? makeDirty() : startCleaning();
+// ================= Заявка =================
+let lastFocus = null;
+$('order').onclick = () => {
+  lastFocus = document.activeElement;
+  $('form').hidden = false; $('sent').hidden = true; $('formErr').textContent = '';
+  $('dlg').showModal(); $('form').elements.name.focus();
+};
+$('dlg').addEventListener('close', () => lastFocus?.focus());
+$('cancel').onclick = $('close').onclick = () => $('dlg').close();
+$('form').onsubmit = ev => {
+  ev.preventDefault();
+  const f = ev.target.elements, digits = f.phone.value.replace(/\D/g, '');
+  const err = !f.name.value.trim() ? ['name', 'Укажите имя']
+    : !/^[78]?\d{10}$/.test(digits) ? ['phone', 'Проверьте номер телефона: нужно 10 цифр после +7']
+    : !f.pd.checked ? ['pd', 'Без согласия на обработку данных мы не можем принять заявку. Можно просто позвонить, телефон внизу страницы'] : null;
+  if (err) { $('formErr').textContent = err[1]; f[err[0]].focus(); return; }
+  const items = state.cart.length ? state.cart : [{ title: title(), price: itemPrice() }];
+  const sum = items.reduce((s, x) => s + x.price, 0);
+  // исполнителю уходит только то, что ввёл клиент, без лишних данных
+  $('tg').textContent = `🛋 Новая заявка\nИмя: ${f.name.value.trim()} · +7 ${digits.slice(-10)} (${f.via.value})\n` +
+    (f.addr.value.trim() ? `Адрес: ${f.addr.value.trim()}\n` : '') + (f.when.value.trim() ? `Когда: ${f.when.value.trim()}\n` : '') +
+    `Что: ${items.map(x => x.title).join('; ')}\nПредварительно: ${rub(sum)}\nРассылка: ${f.ads.checked ? 'согласен' : 'нет'}`;
+  $('form').hidden = true; $('sent').hidden = false; $('sentTitle').focus();
+  ev.target.reset();
+};
+
+// ================= Cookie: аналитика только после согласия =================
+const CK = 'cookie_choice';
+function loadAnalytics() { /* здесь подключается Яндекс Метрика (без Вебвизора и записи полей форм). В прототипе ничего не грузим. */ window.__analytics = true; }
+function cookieChoice(v) { localStorage.setItem(CK, JSON.stringify({ v, at: Date.now() })); $('cookie').hidden = true; if (v === 'all') loadAnalytics(); }
+(() => {
+  let c = null; try { c = JSON.parse(localStorage.getItem(CK)); } catch {}
+  if (!c || Date.now() - c.at > 365 * 864e5) $('cookie').hidden = false; else if (c.v === 'all') loadAnalytics();
+})();
+$('ckYes').onclick = () => cookieChoice('all');
+$('ckNo').onclick = () => { const was = window.__analytics; cookieChoice('necessary'); if (was) location.reload(); };
+$('cookieSettings').onclick = () => { $('cookie').hidden = false; $('ckNo').focus(); };
+
+// ================= Курсор: взгляд =================
+const mouse = new THREE.Vector2(); let hasPointer = false;
+renderer.domElement.addEventListener('pointermove', e => { const r = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); hasPointer = true; });
+renderer.domElement.addEventListener('pointerleave', () => hasPointer = false);
+
+function resize() { const w = host.clientWidth, h = host.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(host);
+
+// ================= Анимация =================
+const clock = new THREE.Clock(); let t = 0, nextBlink = 2;
+const tmp = new THREE.Vector3();
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05); t += dt;
+  const ch = current;
+  if (ch) {
+    // настроение: от запаха морщится
+    const smelly = state.extras.has('smell') && !state.clean;
+    const joy = sparkle.on ? Math.max(0, 1 - (t - sparkle.t0) / 3) : 0; // радуется после чистки
+    ch.squint += ((smelly ? 0.5 : 1) - ch.squint) * 0.12;
+    ch.frown += ((smelly ? 1 : 0) - ch.frown) * 0.12;
+    ch.mouth.rotation.z = ch.frown * Math.PI;
+    ch.mouth.position.y = ch.mouthY + ch.frown * 0.1 * ch.s;
+    ch.mouth.scale.setScalar(1 - ch.frown * 0.4 + joy * (0.25 + Math.abs(Math.sin(t * 9)) * 0.1));
+    ch.group.position.y = reduceMotion ? 0 : joy * Math.abs(Math.sin(t * 7)) * 0.12; // подпрыгивает
+    ch.brows.forEach(b => b.rotation.z = b.userData.base - ch.frown * b.userData.side * 0.35);
+    // взгляд
+    const c = new THREE.Vector3(); ch.eyes.forEach(e => c.add(e.eyeG.getWorldPosition(tmp))); c.divideScalar(ch.eyes.length).project(camera);
+    const max = 0.055 * ch.eyes[0].s, want = new THREE.Vector2();
+    if (hasPointer) want.set((mouse.x - c.x) * camera.aspect, mouse.y - c.y).multiplyScalar(max / 0.35).clampLength(0, max);
+    else if (state.extras.has('anti') && !state.clean) want.set(0, -max); // смотрит вниз, на клещей
+    let blink = 1;
+    if (t > nextBlink) { const k = (t - nextBlink) / 0.16; blink = k < 1 ? Math.max(0.08, Math.abs(1 - 2 * k)) : 1; if (k >= 1) nextBlink = t + 2 + Math.random() * 3; }
+    for (const e of ch.eyes) {
+      e.off.lerp(want, 0.2);
+      e.pupil.position.set(e.off.x, -0.012 * e.s + e.off.y, 0.075 * e.s);
+      e.hl.position.set(e.off.x + 0.028 * e.s, e.off.y + 0.03 * e.s, 0.11 * e.s);
+      e.eyeG.scale.y = blink * ch.squint;
+    }
+  }
+  // запах
+  const sm = effects.smell?.children[0];
+  if (sm && effects.smell.visible) {
+    for (const l of sm.userData.lines) {
+      const u = l.userData, p = (t * 0.4 + u.phase) % 1;
+      l.position.set(u.x + Math.sin(t * 2 + u.phase * 6) * 0.05, u.base + 0.05 + p * 1.1, u.z);
+      l.rotation.y = t * 0.8 + u.phase * 6;
+      l.material.opacity = Math.sin(p * Math.PI) * 0.85;
+    }
+    for (const f of sm.userData.flies) {
+      const u = f.userData, a = t * 2.2 + u.phase;
+      f.position.set(u.cx + Math.cos(a) * u.r, u.cy + Math.sin(a * 3) * 0.08, 0.1 + Math.sin(a) * u.r * 0.6);
+      f.rotation.y = -a; f.children[1].rotation.z = Math.sin(t * 60) * 0.6; f.children[2].rotation.z = -Math.sin(t * 60) * 0.6;
+    }
+  }
+  // клещи
+  const mt = effects.anti?.children[0];
+  if (mt && effects.anti.visible) {
+    const U = mt.userData, S = U.S;
+    for (const m of U.mites) {
+      const u = m.userData; u.t += dt;
+      if (u.state === 'walk') {
+        m.rotation.y += (Math.random() - 0.5) * 4 * dt;
+        m.position.x += Math.sin(m.rotation.y) * u.speed * dt; m.position.z += Math.cos(m.rotation.y) * u.speed * dt;
+        if (m.position.x < S.x0 || m.position.x > S.x1 || m.position.z < S.z0 || m.position.z > S.z1) {
+          m.position.x = THREE.MathUtils.clamp(m.position.x, S.x0, S.x1); m.position.z = THREE.MathUtils.clamp(m.position.z, S.z0, S.z1); m.rotation.y += Math.PI;
+        }
+        m.userData.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 25 + i * 1.7) * 0.5);
+      }
+    }
+  }
+  // чистка: волна пены проходит слева направо и «смывает» проблемы
+  if (cleaning.active) {
+    cleaning.t += dt;
+    const k = Math.min(cleaning.t / 2.2, 1), B = cleaning.box;
+    const wx = THREE.MathUtils.lerp(B.min.x - 0.5, B.max.x + 0.5, k);
+    foam.position.x = wx;
+    foam.children.forEach((b, i) => { b.position.y = b.userData.y + Math.sin(t * 6 + i) * 0.04; b.scale.setScalar(b.userData.r * (1 + Math.sin(t * 8 + i) * 0.1)); });
+    for (const p of problemParts()) if (p.getWorldPosition(tmp).x < wx - 0.15) p.visible = false;
+    if (k >= 1) { cleaning.active = false; foam.visible = false; problemParts().forEach(p => p.visible = false); state.clean = true; sparkle.t0 = t; sparkle.on = true; updateCleanBtn(); }
+  }
+  // блёстки после чистки
+  if (sparkle.on) {
+    const e = t - sparkle.t0;
+    sparkle.group.visible = e < 3;
+    sparkle.group.children.forEach((s, i) => { const v = Math.max(0, Math.sin(e * 5 + i * 1.3)) * Math.max(0, 1 - e / 3); s.scale.setScalar(v * 1.2); s.rotation.y = e * 3 + i; });
+    if (e > 3) sparkle.on = false;
+  }
+  // пропитка
+  const sh = effects.protect;
+  if (sh && sh.visible) {
+    shieldMat.uniforms.uTime.value = t;
+    shieldMat.uniforms.uHit.value *= 0.9;
+    const U = sh.userData;
+    for (const d of U.drops) {
+      const v = d.userData.v; v.y -= 4 * dt; d.position.addScaledVector(v, dt);
+      if (!d.userData.bounced && d.position.y <= U.top && d.position.x > U.box.min.x && d.position.x < U.box.max.x && d.position.z > U.box.min.z && d.position.z < U.box.max.z) {
+        d.userData.bounced = true; d.position.y = U.top;
+        const out = new THREE.Vector3(d.position.x - U.c.x, 0, d.position.z - U.c.z).normalize();
+        v.set(out.x * 1.2, 1.4 + Math.random(), out.z * 1.2);
+        shieldMat.uniforms.uHit.value = Math.min(1, shieldMat.uniforms.uHit.value + 0.35);
+      }
+      if (d.position.y < -0.1) resetDrop(d, U);
+    }
+  }
+  controls.update(); renderer.render(scene, camera);
+}
+
+// ================= Старт =================
+chips($('types'), TYPES, 'type', () => { showModel(); updatePrice(); });
+chips($('fabrics'), FABRICS, 'fabric', () => { applyFabric(); updatePrice(); });
+renderColors(); renderExtras(); renderCart(); showModel(); updatePrice(); resize(); describeScene();
+renderer.setAnimationLoop(tick);
+window.__app = { state, tick, showModel, updateFx, renderExtras, applyFabric, chipsRefresh: () => { chips($('types'), TYPES, 'type', () => { showModel(); updatePrice(); }); chips($('fabrics'), FABRICS, 'fabric', () => { applyFabric(); updatePrice(); }); } };
+</script>
+</body>
+</html>
